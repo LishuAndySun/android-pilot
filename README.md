@@ -13,7 +13,7 @@ Open this directory in Android Studio with JDK 17 and Android SDK Platform 36, o
 3. Tap **Start session**. From the home screen or your chosen starting app, tap **Run Pilot**. This starts automatic screenshot sharing and actions.
 4. Use **Stop Pilot** to cancel the run. The app also stops on an error or when the model reports completion, and pauses after 20 actions.
 
-For each request, Pilot sends one screenshot, the task text, and a description of the previous action. It hides its overlay while taking screenshots and dispatching gestures. The model chooses normalized coordinates for taps and swipes. Text replacement uses Android's focused editable field locally and requires the target app to support that operation. Pilot checks the current screen against the screenshot before acting.
+For each request, Pilot sends one screenshot, the task text, and up to six recent actions and whether the screen visibly changed after each. It hides its overlay while taking screenshots and dispatching gestures. The model chooses normalized coordinates for taps and swipes. Text replacement uses Android's focused editable field locally and requires the target app to support that operation. Pilot checks the current screen against the screenshot before acting and pauses before repeating a nearly identical tap or text entry on a visually similar screen.
 
 Screenshots may contain private on-screen information, including notifications. The API key is held in memory for the session and sent to OpenAI as the authorization header. Avoid running tasks on screens containing data you do not want to share.
 
