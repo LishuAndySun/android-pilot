@@ -1,20 +1,20 @@
-# 安卓领航
+# Android Pilot
 
-安卓领航根据屏幕截图操作手机。它通过安卓无障碍服务截图和执行操作，并使用 OpenAI Chat Completions 判断下一步。需要安卓 11 或更新版本。
+Android Pilot uses screenshots to operate your phone. It captures the screen and performs actions through Android Accessibility, then uses OpenAI Chat Completions to decide what to do next. It requires Android 11 or later. The app interface and AI feedback are in Simplified Chinese.
 
-## 构建
+## Build
 
-使用 JDK 17 和安卓 SDK 36。在 Android Studio 中打开项目，或设置 `ANDROID_HOME` 后运行 `./gradlew assembleDebug`。安装包位于 `app/build/outputs/apk/debug/app-debug.apk`。
+Use JDK 17 and Android SDK Platform 36. Open the project in Android Studio, or set `ANDROID_HOME` and run `./gradlew assembleDebug`. The APK is at `app/build/outputs/apk/debug/app-debug.apk`.
 
-## 执行任务
+## Run a task
 
-1. 点按「打开无障碍设置」，开启「安卓领航」服务。
-2. 输入任务和 OpenAI 密钥。默认模型为 GPT-6.1 Terra，也可以指定其他支持图像输入及 JSON 输出的 Chat Completions 模型。
-3. 点按「准备任务」，切换到起始界面，再点按悬浮窗的「开始执行」。
-4. 在悬浮窗查看进度、AI 回复或暂停原因。可以手动调整界面后继续，也可以点按「结束任务」。每轮最多执行 20 步。
+1. Open Accessibility settings from the app and enable the Android Pilot service.
+2. Enter a task and your OpenAI API key. The default model is GPT-6.1 Terra. You can select another Chat Completions model that supports image input and JSON output.
+3. Prepare the task, switch to your starting screen, and start execution from the floating panel.
+4. Check progress, AI feedback, and pause reasons in the floating panel. You can adjust the screen manually and resume, or end the task. Pilot pauses after 20 actions.
 
-每次请求会发送一张截图、任务指令，以及最近六步的操作和界面变化。领航通过坐标执行点击和滑动，文字输入需要目标应用提供已聚焦的可编辑字段。执行前会核对当前界面。若界面基本没变，领航会暂停重复点击或输入。
+Each request includes a screenshot, the task, and up to six recent actions with their observed screen changes. Pilot taps and swipes using screen coordinates. Text entry requires a focused, editable field. Pilot checks the screen before acting and pauses before repeating a similar tap or text entry when the screen has barely changed.
 
-截图可能包含通知等私人内容。请在适合分享的界面启动任务。OpenAI 密钥仅在当前会话期间保存在内存中，用于请求身份验证。
+Screenshots can contain private information, including notifications. Start tasks on screens you are comfortable sharing. Your API key stays in memory for the session and is used to authenticate requests to OpenAI.
 
-[OpenAI 图像输入文档](https://developers.openai.com/api/docs/guides/images-vision?api-mode=chat)
+[OpenAI documentation for image inputs](https://developers.openai.com/api/docs/guides/images-vision?api-mode=chat)
