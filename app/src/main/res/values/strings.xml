@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Android Pilot</string>
+    <string name="service_description">Lets you review screen text and approve individual actions for a task you start.</string>
+</resources>
