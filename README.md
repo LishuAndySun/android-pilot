@@ -18,3 +18,7 @@ Each request includes a screenshot, the task, and up to six recent actions with 
 Screenshots can contain private information, including notifications. Start tasks on screens you are comfortable sharing. Your API key stays in memory for the session and is used to authenticate requests to OpenAI.
 
 [OpenAI documentation for image inputs](https://developers.openai.com/api/docs/guides/images-vision?api-mode=chat)
+
+## License
+
+Android Pilot is distributed under the [MIT + No Claude License (MITNC-1.0)](LICENSE).
