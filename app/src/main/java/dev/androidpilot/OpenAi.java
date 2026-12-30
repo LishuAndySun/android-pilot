@@ -29,6 +29,10 @@ final class OpenAi {
             结果后就结束，除非用户要求打开结果。不要打开无关的建议、账号或视频。
             点击已发送不代表成功。如果屏幕基本没变，优先尝试不同的有效控件。
             不要反复执行近似操作。遇到阻碍时，用简体中文说明问题和用户可以采取的措施。
+            如果界面正在加载、搜索结果尚未出现，或预期控件暂未显示，且当前没有有意义的
+            操作，返回 wait。应用会等待五秒并发送新截图。只在确实需要等待时使用 wait。
+            如果需要用户登录、授权或做决定，直接返回 blocked。
+            {"action":"wait","message":"正在等待搜索结果加载。"}
             {"action":"done","message":"已找到符合关键词的搜索结果。"}
             {"action":"blocked","message":"当前页面需要先登录，请登录后继续。"}
             不要要求输入敏感凭据，也不要绕过身份验证、安全限制或授权。
@@ -40,7 +44,8 @@ final class OpenAi {
         }
     }
 
-    static JSONObject next(String key, String model, String task, JSONArray recentSteps, Bitmap image)
+    static JSONObject next(String key, String model, String task, JSONArray recentSteps,
+            int waitRetries, Bitmap image)
             throws Exception {
         ByteArrayOutputStream jpeg = new ByteArrayOutputStream();
         if (!image.compress(Bitmap.CompressFormat.JPEG, 92, jpeg)) {
@@ -49,7 +54,8 @@ final class OpenAi {
         String url = "data:image/jpeg;base64," + Base64.encodeToString(jpeg.toByteArray(), Base64.NO_WRAP);
         JSONArray content = new JSONArray()
                 .put(new JSONObject().put("type", "text").put("text",
-                        new JSONObject().put("task", task).put("recent_steps", recentSteps).toString()))
+                        new JSONObject().put("task", task).put("recent_steps", recentSteps)
+                                .put("wait_retries", waitRetries).toString()))
                 .put(new JSONObject().put("type", "image_url")
                         .put("image_url", new JSONObject().put("url", url).put("detail", "high")));
         JSONArray messages = new JSONArray()

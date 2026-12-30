@@ -37,6 +37,8 @@ public final class PilotService extends AccessibilityService {
     private record Frame(Bitmap image, int width, int height, int rotation, int windowId) {}
     private static final int NO_TARGET = -1;
     private static final int HISTORY_LIMIT = 6;
+    private static final int MAX_WAIT_RETRIES = 5;
+    private static final long WAIT_RETRY_DELAY_MS = 5000;
     static PilotService current;
     static Runnable stateListener;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -51,6 +53,7 @@ public final class PilotService extends AccessibilityService {
     private long generation;
     private long lastCapture;
     private long actions;
+    private int waitRetries;
 
     @Override protected void onServiceConnected() {
         windows = getSystemService(WindowManager.class);
@@ -80,6 +83,7 @@ public final class PilotService extends AccessibilityService {
         model = modelName;
         task = goal;
         actions = 0;
+        waitRetries = 0;
         recentSteps.clear();
         beforeLastAction = null;
         panel = new LinearLayout(this);
@@ -223,10 +227,11 @@ public final class PilotService extends AccessibilityService {
         String modelName = model;
         String goal = task;
         JSONArray history = new JSONArray(recentSteps);
+        int retries = waitRetries;
         Bitmap image = review.image();
         request = network.submit(() -> {
             try {
-                JSONObject proposal = OpenAi.next(apiKey, modelName, goal, history, image);
+                JSONObject proposal = OpenAi.next(apiKey, modelName, goal, history, retries, image);
                 main.post(() -> {
                     if (token == generation) present(proposal);
                 });
@@ -244,13 +249,14 @@ public final class PilotService extends AccessibilityService {
     private void present(JSONObject proposal) {
         try {
             String kind = proposal.getString("action");
+            if ("wait".equals(kind)) {
+                waitForScreen(chineseDetail(proposal, "正在等待页面更新。"));
+                return;
+            }
             if ("done".equals(kind) || "blocked".equals(kind)) {
                 boolean done = "done".equals(kind);
-                String detail = proposal.optString("message").strip();
-                if (detail.codePoints().noneMatch(ch -> Character.UnicodeScript.of(ch)
-                        == Character.UnicodeScript.HAN)) {
-                    detail = done ? "请在当前界面确认任务结果。" : "请检查当前界面，调整后再继续。";
-                }
+                String detail = chineseDetail(proposal, done ? "请在当前界面确认任务结果。"
+                        : "请检查当前界面，调整后再继续。");
                 if (done) {
                     cancelStep();
                     show("任务完成", detail);
@@ -269,6 +275,28 @@ public final class PilotService extends AccessibilityService {
         } catch (Exception error) {
             message("AI 未返回有效操作，请继续任务以重试。");
         }
+    }
+
+    private static String chineseDetail(JSONObject proposal, String fallback) {
+        String detail = proposal.optString("message").strip();
+        return detail.codePoints().anyMatch(ch -> Character.UnicodeScript.of(ch)
+                == Character.UnicodeScript.HAN) ? detail : fallback;
+    }
+
+    private void waitForScreen(String detail) {
+        if (waitRetries >= MAX_WAIT_RETRIES) {
+            pause("请决定下一步", "等待并重试 " + MAX_WAIT_RETRIES
+                    + " 次后，界面仍未就绪。请检查当前界面，再选择继续或结束任务。\n" + detail);
+            return;
+        }
+        waitRetries++;
+        cancelStep();
+        show("等待界面加载", detail + "\n将在 5 秒后重新检查（"
+                + waitRetries + " / " + MAX_WAIT_RETRIES + "）");
+        long token = generation;
+        main.postDelayed(() -> {
+            if (token == generation) step();
+        }, WAIT_RETRY_DELAY_MS);
     }
 
     private void execute(VisualAction action, String target) {
@@ -399,6 +427,7 @@ public final class PilotService extends AccessibilityService {
             return;
         }
         actions++;
+        waitRetries = 0;
         beforeLastAction = review;
         try {
             JSONObject step = new JSONObject().put("action", action.kind()).put("target", target);
@@ -433,6 +462,7 @@ public final class PilotService extends AccessibilityService {
         cancelStep();
         show(title, detail);
         button("继续任务", true, () -> {
+            waitRetries = 0;
             recentSteps.clear();
             beforeLastAction = null;
             step();
