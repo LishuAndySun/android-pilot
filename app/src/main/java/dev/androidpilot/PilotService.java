@@ -36,7 +36,6 @@ import java.util.function.Consumer;
 public final class PilotService extends AccessibilityService {
     private record Frame(Bitmap image, int width, int height, int rotation, int windowId) {}
     private static final int NO_TARGET = -1;
-    private static final int MAX_ACTIONS = 20;
     private static final int HISTORY_LIMIT = 6;
     static PilotService current;
     static Runnable stateListener;
@@ -51,7 +50,7 @@ public final class PilotService extends AccessibilityService {
     private Future<?> request;
     private long generation;
     private long lastCapture;
-    private int actions;
+    private long actions;
 
     @Override protected void onServiceConnected() {
         windows = getSystemService(WindowManager.class);
@@ -80,6 +79,7 @@ public final class PilotService extends AccessibilityService {
         key = apiKey;
         model = modelName;
         task = goal;
+        actions = 0;
         recentSteps.clear();
         beforeLastAction = null;
         panel = new LinearLayout(this);
@@ -413,10 +413,6 @@ public final class PilotService extends AccessibilityService {
         } catch (JSONException error) {
             throw new IllegalStateException(error);
         }
-        if (actions >= MAX_ACTIONS) {
-            message("已达到 " + MAX_ACTIONS + " 步，任务已暂停。");
-            return;
-        }
         cancelStep();
         show("正在等待界面更新", progress());
         long token = generation;
@@ -426,7 +422,7 @@ public final class PilotService extends AccessibilityService {
     }
 
     private String progress() {
-        return "已执行 " + actions + " / " + MAX_ACTIONS + " 步";
+        return "已执行 " + actions + " 步";
     }
 
     private void message(String value) {
@@ -437,7 +433,6 @@ public final class PilotService extends AccessibilityService {
         cancelStep();
         show(title, detail);
         button("继续任务", true, () -> {
-            actions = 0;
             recentSteps.clear();
             beforeLastAction = null;
             step();

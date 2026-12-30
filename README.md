@@ -11,7 +11,7 @@ Use JDK 17 and Android SDK Platform 36. Open the project in Android Studio, or s
 1. Open Accessibility settings from the app and enable the Android Pilot service.
 2. Enter a task and your OpenAI API key. The default model is GPT-6.1 Terra. You can select another Chat Completions model that supports image input and JSON output.
 3. Prepare the task, switch to your starting screen, and start execution from the floating panel.
-4. Check progress, AI feedback, and pause reasons in the floating panel. You can adjust the screen manually and resume, or end the task. Pilot pauses after 20 actions.
+4. Check progress, AI feedback, and pause reasons in the floating panel. You can adjust the screen manually and resume, or end the task. There is no fixed step limit.
 
 Each request includes a screenshot, the task, and up to six recent actions with their observed screen changes. Pilot taps and swipes using screen coordinates. Text entry requires a focused, editable field. Pilot checks the screen before acting and pauses before repeating a similar tap or text entry when the screen has barely changed.
 
