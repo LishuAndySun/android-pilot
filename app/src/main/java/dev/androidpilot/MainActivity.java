@@ -5,13 +5,17 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
+import android.view.Gravity;
 import android.view.View;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+
+import static dev.androidpilot.PilotUi.*;
 
 public final class MainActivity extends Activity {
     private TextView status;
@@ -21,37 +25,72 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        getWindow().setDecorFitsSystemWindows(false);
+
         ScrollView scroll = new ScrollView(this);
-        LinearLayout form = new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        int padding = (int) (24 * getResources().getDisplayMetrics().density);
-        form.setPadding(padding, padding, padding, padding);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(BACKGROUND);
         scroll.setOnApplyWindowInsetsListener((view, insets) -> {
-            view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
+                    | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
             return insets;
         });
+        LinearLayout form = column();
+        form.setFocusableInTouchMode(true);
+        form.setPadding(dp(this, 20), dp(this, 20), dp(this, 20), dp(this, 24));
         scroll.addView(form);
         setContentView(scroll);
-        TextView title = label(form, "Android Pilot");
-        title.setTextSize(32);
-        label(form, "Enable Android Pilot in Accessibility settings, then enter a task. You can start from the home screen or an open app.");
-        label(form, "Run Pilot sends screenshots to OpenAI and acts automatically until the task finishes or you stop it.");
-        status = label(form, "");
-        button(form, "Open Accessibility settings",
-                v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        key = field(form, "OpenAI API key", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        getWindow().getInsetsController().setSystemBarsAppearance(
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+        add(form, text(this, "安卓领航", 34, INK, true), 0);
+        add(form, text(this, "说出你想完成的任务，领航会根据屏幕截图操作手机。", 15, MUTED, false), 6);
+
+        LinearLayout connection = card();
+        status = text(this, "", 16, GREEN, true);
+        add(connection, status, 0);
+        add(connection, button(this, "打开无障碍设置", false,
+                () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))), 10);
+        add(form, connection, 20);
+
+        LinearLayout setup = card();
+        add(setup, text(this, "任务设置", 22, INK, true), 0);
+        task = field(setup, "任务指令", "例如：打开哔哩哔哩，搜索猫咪视频",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE, 0x1101);
+        task.setMinLines(2);
+        task.setGravity(Gravity.TOP | Gravity.START);
+        key = field(setup, "OpenAI 密钥", "输入你的接口密钥",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD, 0x1102);
         key.setSaveEnabled(false);
         key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        model = field(form, "Chat Completions model", InputType.TYPE_CLASS_TEXT);
+        key.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        model = field(setup, "视觉模型", "", InputType.TYPE_CLASS_TEXT, 0x1103);
         model.setText("gpt-6.1-terra");
-        task = field(form, "Task", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        task.setMinLines(3);
-        start = button(form, "Start session", v -> startSession());
-        stop = button(form, "End session", v -> {
+        add(form, setup, 14);
+
+        start = button(this, "准备任务", true, this::startSession);
+        stop = button(this, "结束当前任务", false, () -> {
             if (PilotService.current != null) PilotService.current.end();
             refresh();
         });
+        add(form, start, 16);
+        add(form, stop, 8);
+        add(form, text(this, "点按悬浮窗的「开始执行」后，截图会发送至 OpenAI，操作将自动执行。", 13,
+                MUTED, false), 10);
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        PilotService.stateListener = this::refresh;
+        refresh();
+    }
+
+    @Override protected void onStop() {
+        PilotService.stateListener = null;
+        super.onStop();
     }
 
     @Override protected void onResume() {
@@ -62,10 +101,12 @@ public final class MainActivity extends Activity {
     private void refresh() {
         PilotService service = PilotService.current;
         boolean active = service != null && service.active();
-        status.setText(active ? "Session active. Open the starting screen and tap Run Pilot."
-                : service != null ? "Accessibility connected." : "Accessibility is off.");
+        status.setText(active ? "任务已就绪，请使用悬浮窗"
+                : service != null ? "无障碍服务已连接" : "请先开启无障碍服务");
+        status.setTextColor(service == null ? ERROR : GREEN);
         start.setEnabled(service != null && !active);
-        stop.setEnabled(active);
+        start.setAlpha(start.isEnabled() ? 1f : 0.65f);
+        stop.setVisibility(active ? View.VISIBLE : View.GONE);
     }
 
     private void startSession() {
@@ -74,19 +115,24 @@ public final class MainActivity extends Activity {
             refresh();
             return;
         }
-        if (!required(key) || !required(model) || !required(task)) return;
+        if (!required(task) || !required(key) || !required(model)) return;
         if (service.begin(value(key), value(model), value(task))) {
             key.setText("");
+            android.view.inputmethod.InputMethodManager keyboard =
+                    getSystemService(android.view.inputmethod.InputMethodManager.class);
+            keyboard.hideSoftInputFromWindow(start.getWindowToken(), 0);
             refresh();
             moveTaskToBack(true);
         } else {
-            status.setText("Could not open the Pilot panel. Check Accessibility settings.");
+            status.setText("无法打开悬浮窗，请重新开启无障碍服务后再试。");
+            status.setTextColor(ERROR);
         }
     }
 
     private static boolean required(EditText field) {
         if (!value(field).isEmpty()) return true;
-        field.setError("Required");
+        field.setError("请填写此项");
+        field.requestFocus();
         return false;
     }
 
@@ -94,27 +140,41 @@ public final class MainActivity extends Activity {
         return field.getText().toString().trim();
     }
 
-    private TextView label(LinearLayout layout, String text) {
-        TextView label = new TextView(this);
-        label.setText(text);
-        label.setTextSize(16);
-        layout.addView(label);
-        return label;
+    private LinearLayout column() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        return layout;
     }
 
-    private EditText field(LinearLayout layout, String name, int type) {
+    private LinearLayout card() {
+        LinearLayout layout = column();
+        int padding = dp(this, 16);
+        layout.setPadding(padding, padding, padding, padding);
+        layout.setBackground(shape(this, SURFACE, 20, BORDER));
+        return layout;
+    }
+
+    private void add(LinearLayout layout, View view, int gap) {
+        var params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(this, gap);
+        layout.addView(view, params);
+    }
+
+    private EditText field(LinearLayout layout, String name, String hint, int type, int id) {
+        TextView label = text(this, name, 14, INK, true);
+        label.setLabelFor(id);
+        add(layout, label, 12);
         EditText field = new EditText(this);
-        field.setHint(name);
+        field.setId(id);
+        field.setHint(hint);
         field.setInputType(type);
-        layout.addView(field);
+        field.setTextSize(16);
+        field.setTextColor(INK);
+        field.setHintTextColor(MUTED);
+        field.setMinHeight(dp(this, 48));
+        field.setPadding(dp(this, 12), dp(this, 9), dp(this, 12), dp(this, 9));
+        field.setBackground(shape(this, BACKGROUND, 12, BORDER));
+        add(layout, field, 4);
         return field;
-    }
-
-    private Button button(LinearLayout layout, String text, View.OnClickListener listener) {
-        Button button = new Button(this);
-        button.setText(text);
-        button.setOnClickListener(listener);
-        layout.addView(button);
-        return button;
     }
 }

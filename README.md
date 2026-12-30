@@ -1,20 +1,20 @@
-# Android Pilot
+# 安卓领航
 
-Android Pilot runs a task from screenshots of your Android device. It uses Android Accessibility for screen capture and actions, and OpenAI Chat Completions to choose the next action. It requires Android 11 or later.
+安卓领航根据屏幕截图操作手机。它通过安卓无障碍服务截图和执行操作，并使用 OpenAI Chat Completions 判断下一步。需要安卓 11 或更新版本。
 
-## Build
+## 构建
 
-Open this directory in Android Studio with JDK 17 and Android SDK Platform 36, or run `./gradlew assembleDebug` with `ANDROID_HOME` pointing to the SDK. The APK is at `app/build/outputs/apk/debug/app-debug.apk`.
+使用 JDK 17 和安卓 SDK 36。在 Android Studio 中打开项目，或设置 `ANDROID_HOME` 后运行 `./gradlew assembleDebug`。安装包位于 `app/build/outputs/apk/debug/app-debug.apk`。
 
-## Run a task
+## 执行任务
 
-1. Enable Android Pilot via **Open Accessibility settings**.
-2. Enter an OpenAI API key and a task such as “Open YouTube and search for xQc.” Use the default GPT-6.1 Terra model or enter another Chat Completions model with vision and JSON mode.
-3. Tap **Start session**. From the home screen or your chosen starting app, tap **Run Pilot**. This starts automatic screenshot sharing and actions.
-4. Use **Stop Pilot** to cancel the run. The app also stops on an error or when the model reports completion, and pauses after 20 actions.
+1. 点按「打开无障碍设置」，开启「安卓领航」服务。
+2. 输入任务和 OpenAI 密钥。默认模型为 GPT-6.1 Terra，也可以指定其他支持图像输入及 JSON 输出的 Chat Completions 模型。
+3. 点按「准备任务」，切换到起始界面，再点按悬浮窗的「开始执行」。
+4. 在悬浮窗查看进度、AI 回复或暂停原因。可以手动调整界面后继续，也可以点按「结束任务」。每轮最多执行 20 步。
 
-For each request, Pilot sends one screenshot, the task text, and up to six recent actions and whether the screen visibly changed after each. It hides its overlay while taking screenshots and dispatching gestures. The model chooses normalized coordinates for taps and swipes. Text replacement uses Android's focused editable field locally and requires the target app to support that operation. Pilot checks the current screen against the screenshot before acting and pauses before repeating a nearly identical tap or text entry on a visually similar screen.
+每次请求会发送一张截图、任务指令，以及最近六步的操作和界面变化。领航通过坐标执行点击和滑动，文字输入需要目标应用提供已聚焦的可编辑字段。执行前会核对当前界面。若界面基本没变，领航会暂停重复点击或输入。
 
-Screenshots may contain private on-screen information, including notifications. The API key is held in memory for the session and sent to OpenAI as the authorization header. Avoid running tasks on screens containing data you do not want to share.
+截图可能包含通知等私人内容。请在适合分享的界面启动任务。OpenAI 密钥仅在当前会话期间保存在内存中，用于请求身份验证。
 
-[OpenAI image inputs for Chat Completions](https://developers.openai.com/api/docs/guides/images-vision?api-mode=chat)
+[OpenAI 图像输入文档](https://developers.openai.com/api/docs/guides/images-vision?api-mode=chat)

@@ -26,7 +26,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.IOException;
+import java.net.SocketTimeoutException;
 import java.util.ArrayDeque;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -39,6 +39,7 @@ public final class PilotService extends AccessibilityService {
     private static final int MAX_ACTIONS = 20;
     private static final int HISTORY_LIMIT = 6;
     static PilotService current;
+    static Runnable stateListener;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newCachedThreadPool();
     private WindowManager windows;
@@ -55,6 +56,7 @@ public final class PilotService extends AccessibilityService {
     @Override protected void onServiceConnected() {
         windows = getSystemService(WindowManager.class);
         current = this;
+        notifyState();
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {}
@@ -69,6 +71,10 @@ public final class PilotService extends AccessibilityService {
 
     boolean active() { return panel != null; }
 
+    private static void notifyState() {
+        if (stateListener != null) stateListener.run();
+    }
+
     boolean begin(String apiKey, String modelName, String goal) {
         if (active()) return false;
         key = apiKey;
@@ -78,7 +84,7 @@ public final class PilotService extends AccessibilityService {
         beforeLastAction = null;
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackgroundColor(Color.rgb(245, 247, 250));
+        panel.setBackground(PilotUi.shape(this, PilotUi.SURFACE, 18, PilotUi.BORDER));
         panel.setElevation(dp(8));
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
@@ -86,7 +92,8 @@ public final class PilotService extends AccessibilityService {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_SECURE,
                 PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.END;
-        params.y = dp(36);
+        params.y = dp(24);
+        params.x = dp(10);
         try {
             windows.addView(panel, params);
         } catch (RuntimeException error) {
@@ -95,6 +102,7 @@ public final class PilotService extends AccessibilityService {
             return false;
         }
         collapse();
+        notifyState();
         return true;
     }
 
@@ -107,6 +115,7 @@ public final class PilotService extends AccessibilityService {
         key = model = task = null;
         recentSteps.clear();
         beforeLastAction = null;
+        notifyState();
     }
 
     private void cancelStep() {
@@ -122,12 +131,9 @@ public final class PilotService extends AccessibilityService {
         cancelStep();
         panel.setVisibility(View.VISIBLE);
         panel.removeAllViews();
-        panel.setPadding(0, 0, 0, 0);
-        button("Run Pilot", () -> {
-            actions = 0;
-            step();
-        });
-        button("End", this::end);
+        panel.setPadding(dp(6), dp(6), dp(6), dp(6));
+        button("开始执行", true, this::step);
+        button("取消任务", false, this::end);
     }
 
     private int targetWindow() {
@@ -145,12 +151,12 @@ public final class PilotService extends AccessibilityService {
     private void capture(Consumer<Frame> result) {
         int windowId = targetWindow();
         if (windowId == NO_TARGET) {
-            message("Open the screen you want to share.");
+            message("请切换到任务的起始界面，再继续执行。");
             return;
         }
         Display display = panel.getDisplay();
         if (display == null || display.getDisplayId() != Display.DEFAULT_DISPLAY) {
-            message("Pilot works on the phone’s main display.");
+            message("请在手机主屏幕上执行任务。");
             return;
         }
         int rotation = display.getRotation();
@@ -165,18 +171,18 @@ public final class PilotService extends AccessibilityService {
                     try (HardwareBuffer buffer = screenshot.getHardwareBuffer()) {
                         if (token != generation) return;
                         if (targetWindow() != windowId || display.getRotation() != rotation) {
-                            message("The screen changed. Capture it again.");
+                            message("截图时界面发生变化，请等界面稳定后继续。");
                             return;
                         }
                         Bitmap hardware = Bitmap.wrapHardwareBuffer(buffer, screenshot.getColorSpace());
                         if (hardware == null) {
-                            message("Android did not return a readable screenshot.");
+                            message("系统返回的截图无法读取，请重试。");
                             return;
                         }
                         try {
                             Bitmap pixels = hardware.copy(Bitmap.Config.ARGB_8888, false);
                             if (pixels == null) {
-                                message("Android did not return a readable screenshot.");
+                                message("系统返回的截图无法读取，请重试。");
                                 return;
                             }
                             int width = pixels.getWidth();
@@ -194,7 +200,7 @@ public final class PilotService extends AccessibilityService {
                 }
 
                 @Override public void onFailure(int error) {
-                    if (token == generation) message("Android could not capture this screen (" + error + ").");
+                    if (token == generation) message("系统无法截取当前界面（错误码 " + error + "）。");
                 }
             });
         }, delay);
@@ -202,6 +208,7 @@ public final class PilotService extends AccessibilityService {
 
     private void step() {
         cancelStep();
+        show("正在截取屏幕", null);
         capture(frame -> {
             review = frame;
             recordScreenOutcome(frame);
@@ -210,7 +217,7 @@ public final class PilotService extends AccessibilityService {
     }
 
     private void plan() {
-        show("Pilot is running (" + actions + "/" + MAX_ACTIONS + " actions)");
+        show("正在等待 AI 判断下一步", progress());
         long token = ++generation;
         String apiKey = key;
         String modelName = model;
@@ -224,9 +231,9 @@ public final class PilotService extends AccessibilityService {
                     if (token == generation) present(proposal);
                 });
             } catch (Exception error) {
-                String detail = error instanceof IOException && error.getMessage() != null
-                        && error.getMessage().startsWith("OpenAI")
-                        ? error.getMessage() : "Could not get a valid response. Check your connection and model.";
+                String detail = error instanceof OpenAi.RequestFailure ? error.getMessage()
+                        : error instanceof SocketTimeoutException ? "等待 AI 回复超时，请检查网络后重试。"
+                        : "暂时无法获取 AI 回复，请检查网络和模型设置后继续。";
                 main.post(() -> {
                     if (token == generation) message(detail);
                 });
@@ -238,29 +245,40 @@ public final class PilotService extends AccessibilityService {
         try {
             String kind = proposal.getString("action");
             if ("done".equals(kind) || "blocked".equals(kind)) {
-                message(("done".equals(kind) ? "Model reports completion." : "Model needs help.")
-                        + "\n" + proposal.getString("message"));
+                boolean done = "done".equals(kind);
+                String detail = proposal.optString("message").strip();
+                if (detail.codePoints().noneMatch(ch -> Character.UnicodeScript.of(ch)
+                        == Character.UnicodeScript.HAN)) {
+                    detail = done ? "请在当前界面确认任务结果。" : "请检查当前界面，调整后再继续。";
+                }
+                if (done) {
+                    cancelStep();
+                    show("任务完成", detail);
+                } else {
+                    pause("AI 需要协助", detail);
+                }
                 return;
             }
             VisualAction action = VisualAction.parse(proposal);
             if (repeatsUnchangedStep(action)) {
-                message("Pilot paused because the proposed action repeats an attempt on the same screen.");
+                message("界面没有明显变化，已暂停重复操作。你可以手动调整界面后继续。");
                 return;
             }
             String target = proposal.optString("target");
             execute(action, target.substring(0, Math.min(160, target.length())));
         } catch (Exception error) {
-            message("OpenAI did not return a valid screen action.");
+            message("AI 未返回有效操作，请继续任务以重试。");
         }
     }
 
     private void execute(VisualAction action, String target) {
         Frame original = review;
+        show("正在核对界面并执行", progress());
         capture(fresh -> {
             if (original.windowId() != fresh.windowId() || original.rotation() != fresh.rotation()
                     || original.width() != fresh.width() || original.height() != fresh.height()
                     || !visuallyMatches(original.image(), fresh.image(), action)) {
-                message("The screen changed. Capture it again before acting.");
+                message("执行前界面发生变化。请等界面稳定后继续。");
                 return;
             }
             if ("type".equals(action.kind())) {
@@ -377,7 +395,7 @@ public final class PilotService extends AccessibilityService {
 
     private void finishAction(VisualAction action, String target, boolean succeeded) {
         if (!succeeded) {
-            message("Android could not perform the action.");
+            message("系统未能执行该操作，请检查当前界面后继续。");
             return;
         }
         actions++;
@@ -396,57 +414,66 @@ public final class PilotService extends AccessibilityService {
             throw new IllegalStateException(error);
         }
         if (actions >= MAX_ACTIONS) {
-            message("Pilot paused after " + MAX_ACTIONS + " actions.");
+            message("已达到 " + MAX_ACTIONS + " 步，任务已暂停。");
             return;
         }
         cancelStep();
-        show("Pilot is running (" + actions + "/" + MAX_ACTIONS + " actions)");
+        show("正在等待界面更新", progress());
         long token = generation;
         main.postDelayed(() -> {
             if (token == generation) step();
         }, 850);
     }
 
+    private String progress() {
+        return "已执行 " + actions + " / " + MAX_ACTIONS + " 步";
+    }
+
     private void message(String value) {
+        pause("任务已暂停", value);
+    }
+
+    private void pause(String title, String detail) {
         cancelStep();
-        show(value);
-        button("Continue task", () -> {
+        show(title, detail);
+        button("继续任务", true, () -> {
             actions = 0;
+            recentSteps.clear();
+            beforeLastAction = null;
             step();
         });
     }
 
-    private void show(String title) {
+    private void show(String title, String detail) {
         panel.removeAllViews();
-        panel.setPadding(dp(8), dp(8), dp(8), dp(8));
-        int width = Math.min(dp(255), getResources().getDisplayMetrics().widthPixels - dp(30));
-        TextView header = text(title, 15);
-        header.setMaxHeight(dp(105));
-        header.setMovementMethod(android.text.method.ScrollingMovementMethod.getInstance());
+        panel.setPadding(dp(10), dp(10), dp(10), dp(10));
+        int width = Math.min(dp(246), getResources().getDisplayMetrics().widthPixels - dp(44));
+        TextView header = PilotUi.text(this, title, 16, PilotUi.INK, true);
+        header.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         panel.addView(header, width, LinearLayout.LayoutParams.WRAP_CONTENT);
-        button("Stop Pilot", this::end);
+        if (detail != null) {
+            TextView description = PilotUi.text(this, detail, 14, PilotUi.MUTED, false);
+            description.setPadding(0, dp(4), 0, 0);
+            android.widget.ScrollView scroll = new android.widget.ScrollView(this) {
+                @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                    super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(dp(120), MeasureSpec.AT_MOST));
+                }
+            };
+            scroll.addView(description);
+            panel.addView(scroll, width, LinearLayout.LayoutParams.WRAP_CONTENT);
+        }
+        button("结束任务", false, this::end);
         panel.setVisibility(View.VISIBLE);
     }
 
-    private TextView text(String value, int size) {
-        TextView view = new TextView(this);
-        view.setText(value);
-        view.setTextColor(Color.rgb(23, 33, 47));
-        view.setTextSize(size);
-        return view;
-    }
-
-    private void button(String label, Runnable action) { addButton(panel, label, action); }
-
-    private void addButton(LinearLayout parent, String label, Runnable action) {
-        Button button = new Button(this);
-        button.setText(label);
-        button.setOnClickListener(view -> action.run());
-        parent.addView(button);
+    private void button(String label, boolean primary, Runnable action) {
+        Button button = PilotUi.button(this, label, primary, action);
+        var params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(4);
+        panel.addView(button, params);
     }
 
     private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
+        return PilotUi.dp(this, value);
     }
-
 }

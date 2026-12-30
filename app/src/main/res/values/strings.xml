@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">Android Pilot</string>
-    <string name="service_description">Captures screenshots and performs on-screen actions during tasks you start.</string>
+    <string name="app_name">安卓领航</string>
+    <string name="service_description">在你启动任务后截取屏幕，并根据任务执行点击、滑动和文字输入。</string>
 </resources>
