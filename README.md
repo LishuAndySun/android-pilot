@@ -1,6 +1,6 @@
 # Android Pilot
 
-Android Pilot uses Android Accessibility and the OpenAI Chat Completions API to help you operate an app one step at a time. It requires Android 9 or later.
+Android Pilot runs a task from screenshots of your Android device. It uses Android Accessibility for screen capture and actions, and OpenAI Chat Completions to choose the next action. It requires Android 11 or later.
 
 ## Build
 
@@ -8,15 +8,13 @@ Open this directory in Android Studio with JDK 17 and Android SDK Platform 36, o
 
 ## Run a task
 
-1. Open Android Pilot and enable its service via **Open Accessibility settings**.
-2. Enter your OpenAI API key, a Chat Completions model that supports JSON mode, and a task. Try “Open Display settings” with Android Settings as the target app.
-3. Tap **Start session**, open the target app, and tap the floating **Pilot** button.
-4. Review the request preview and tap **Send to OpenAI**. The first send locks the session to the current app.
-5. Review the proposed tap, scroll, or text replacement. Tap **Approve action** to apply it, then review the new screen for the next step. If the screen changes before approval, review it again.
-6. Tap **End session** when finished.
+1. Enable Android Pilot via **Open Accessibility settings**.
+2. Enter an OpenAI API key and a task such as “Open YouTube and search for xQc.” Use the default GPT-6.1 Terra model or enter another Chat Completions model with vision and JSON mode.
+3. Tap **Start session**. From the home screen or your chosen starting app, tap **Run Pilot**. This starts automatic screenshot sharing and actions.
+4. Use **Stop Pilot** to cancel the run. The app also stops on an error or when the model reports completion, and pauses after 20 actions.
 
-The preview shows the task, target app package, previous accepted action, and accessibility text and controls. This is the context sent to OpenAI when you press **Send to OpenAI**. Password nodes and nodes Android marks as sensitive are omitted. Check the preview for other private information before sending. The API key is held in memory during the session and is sent only as the authorization header to OpenAI. Use your own key for local testing. A distributed app should use a backend to hold the developer's API credentials.
+For each request, Pilot sends one screenshot, the task text, and a description of the previous action. It hides its overlay while taking screenshots and dispatching gestures. The model chooses normalized coordinates for taps and swipes. Text replacement uses Android's focused editable field locally and requires the target app to support that operation. Pilot checks the current screen against the screenshot before acting.
 
-Some apps do not expose actionable controls through Android Accessibility. Android Pilot works within one app per session.
+Screenshots may contain private on-screen information, including notifications. The API key is held in memory for the session and sent to OpenAI as the authorization header. Avoid running tasks on screens containing data you do not want to share.
 
-[OpenAI Chat Completions API reference](https://developers.openai.com/api/reference/resources/chat)
+[OpenAI image inputs for Chat Completions](https://developers.openai.com/api/docs/guides/images-vision?api-mode=chat)

@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">Android Pilot</string>
-    <string name="service_description">Lets you review screen text and approve individual actions for a task you start.</string>
+    <string name="service_description">Captures screenshots and performs on-screen actions during tasks you start.</string>
 </resources>

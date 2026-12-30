@@ -35,8 +35,8 @@ public final class MainActivity extends Activity {
         setContentView(scroll);
         TextView title = label(form, "Android Pilot");
         title.setTextSize(32);
-        label(form, "Enable Android Pilot in Accessibility settings, enter a task, then switch to the app you want to control.");
-        label(form, "Review the screen text before sharing it with OpenAI. You approve each proposed action.");
+        label(form, "Enable Android Pilot in Accessibility settings, then enter a task. You can start from the home screen or an open app.");
+        label(form, "Run Pilot sends screenshots to OpenAI and acts automatically until the task finishes or you stop it.");
         status = label(form, "");
         button(form, "Open Accessibility settings",
                 v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
@@ -44,7 +44,7 @@ public final class MainActivity extends Activity {
         key.setSaveEnabled(false);
         key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         model = field(form, "Chat Completions model", InputType.TYPE_CLASS_TEXT);
-        model.setText("gpt-4.1-mini");
+        model.setText("gpt-6.1-terra");
         task = field(form, "Task", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         task.setMinLines(3);
         start = button(form, "Start session", v -> startSession());
@@ -62,7 +62,7 @@ public final class MainActivity extends Activity {
     private void refresh() {
         PilotService service = PilotService.current;
         boolean active = service != null && service.active();
-        status.setText(active ? "Session active. Switch to the target app and tap Pilot."
+        status.setText(active ? "Session active. Open the starting screen and tap Run Pilot."
                 : service != null ? "Accessibility connected." : "Accessibility is off.");
         start.setEnabled(service != null && !active);
         stop.setEnabled(active);
